@@ -3,6 +3,7 @@ import re
 import base64
 import json
 import datetime
+from aiohttp import web
 import aiohttp
 import discord
 from discord.ext import commands, tasks
@@ -146,10 +147,24 @@ async def shop(ctx):
     await ctx.send("🔍 正在查詢今日商店...")
     await send_store_embeds(ctx.channel)
 
+async def handle_health(request):
+    return web.Response(text="ValoShop Bot is running!")
+
+async def start_keep_alive():
+    app = web.Application()
+    app.router.add_get("/", handle_health)
+    runner = web.AppRunner(app)
+    await runner.setup()
+    port = int(os.getenv("PORT", 10000))
+    site = web.TCPSite(runner, "0.0.0.0", port)
+    await site.start()
+    print(f"🌐 Keep-alive 網頁已啟動於 Port {port}")
+
 @bot.event
 async def on_ready():
     print(f"✅ 機器人已上線：{bot.user}")
     if not daily_store_task.is_running():
         daily_store_task.start()
+    await start_keep_alive()
 
 bot.run(DISCORD_TOKEN)
