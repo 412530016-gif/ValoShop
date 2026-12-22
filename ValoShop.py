@@ -45,7 +45,7 @@ async def get_riot_auth(session: aiohttp.ClientSession, ssid: str):
     }
     cookies = {"ssid": ssid}
 
-async with session.post(auth_url, json=payload, headers=headers, cookies=cookies) as resp:
+    async with session.post(auth_url, json=payload, headers=headers, cookies=cookies) as resp:
         text = await resp.text()
         print(f"🔍 [DEBUG] Auth Status: {resp.status}")
         print(f"🔍 [DEBUG] Auth Response: {text[:500]}")
@@ -61,7 +61,7 @@ async with session.post(auth_url, json=payload, headers=headers, cookies=cookies
         uri = data["response"]["parameters"]["uri"]
 
     # 從回傳網址中擷取 access_token
-match = re.search(r"access_token=([^&]+)", uri)
+    match = re.search(r"access_token=([^&]+)", uri)
     if not match:
         raise ValueError("無法解析 access_token")
     access_token = match.group(1)
