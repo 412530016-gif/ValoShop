@@ -45,7 +45,7 @@ async def get_riot_auth(session: aiohttp.ClientSession, ssid: str):
     }
     cookies = {"ssid": ssid}
 
-   async with session.post(auth_url, json=payload, headers=headers, cookies=cookies) as resp:
+async with session.post(auth_url, json=payload, headers=headers, cookies=cookies) as resp:
         text = await resp.text()
         print(f"🔍 [DEBUG] Auth Status: {resp.status}")
         print(f"🔍 [DEBUG] Auth Response: {text[:500]}")
