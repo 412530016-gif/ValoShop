@@ -45,10 +45,19 @@ async def get_riot_auth(session: aiohttp.ClientSession, ssid: str):
     }
     cookies = {"ssid": ssid}
 
-    async with session.post(auth_url, json=payload, headers=headers, cookies=cookies) as resp:
-        data = await resp.json()
+   async with session.post(auth_url, json=payload, headers=headers, cookies=cookies) as resp:
+        text = await resp.text()
+        print(f"🔍 [DEBUG] Auth Status: {resp.status}")
+        print(f"🔍 [DEBUG] Auth Response: {text[:500]}")
+
+        try:
+            data = await resp.json()
+        except Exception:
+            raise ValueError(f"Riot 回傳非 JSON（狀態碼 {resp.status}），可能是被 Cloudflare 或防火牆擋下！")
+
         if "response" not in data or "parameters" not in data["response"]:
-            raise ValueError("ssid Cookie 可能已過期，請重新取得！")
+            error_msg = data.get("error", data.get("type", "未知原因"))
+            raise ValueError(f"ssid 驗證失敗（狀態碼 {resp.status}，原因：{error_msg}）")
         uri = data["response"]["parameters"]["uri"]
 
     # 從回傳網址中擷取 access_token
