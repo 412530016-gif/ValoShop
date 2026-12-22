@@ -28,6 +28,17 @@ CLIENT_PLATFORM = base64.b64encode(json.dumps({
 intents = discord.Intents.default()
 intents.message_content = True
 bot = commands.Bot(command_prefix="!", intents=intents)
+SSID_SAFE_CHARS_RE = re.compile(r"^[A-Za-z0-9._-]+$")
+
+def is_valid_ssid(value: str) -> bool:
+    """確認 Riot 輪換的新 ssid 為合法的 3 段式 JWT"""
+    if not value or not isinstance(value, str):
+        return False
+    cleaned = value.strip()
+    if len(cleaned) < 20 or not SSID_SAFE_CHARS_RE.match(cleaned):
+        return False
+    parts = cleaned.split(".")
+    return len(parts) == 3 and all(len(part) >= 4 for part in parts)
 
 from curl_cffi import requests as cffi_requests
 
@@ -78,13 +89,29 @@ async def get_riot_auth(session: aiohttp.ClientSession, ssid: str):
     )
     puuid = user_res.json()["sub"]
 
-    return access_token, entitlements_token, puuid
+    # 檢查 Riot 有沒有發送新的 ssid（用於自動續命）
+    raw_new_ssid = r.cookies.get("ssid") or cffi_session.cookies.get("ssid")
+    candidate_ssid = raw_new_ssid.strip() if isinstance(raw_new_ssid, str) else ""
+    rotated_ssid = None
+    if candidate_ssid and candidate_ssid != clean_ssid:
+        if is_valid_ssid(candidate_ssid):
+            rotated_ssid = candidate_ssid
+        else:
+            print(f"⚠️ [WARN] 忽略格式異常的新 ssid (len={len(candidate_ssid)})", flush=True)
+
+    return access_token, entitlements_token, puuid, rotated_ssid
 
 async def fetch_daily_store():
     """抓取今日商店 4 把槍枝的中文名稱、價格與圖片"""
+    global RIOT_SSID
     async with aiohttp.ClientSession() as session:
         # 1. 取得 Riot 驗證
-        access_token, entitlements_token, puuid = await get_riot_auth(session, RIOT_SSID)
+        access_token, entitlements_token, puuid, rotated_ssid = await get_riot_auth(session, RIOT_SSID)
+
+        # 若 Riot 有發新的 ssid，立刻更新到記憶體中續命
+        if rotated_ssid:
+            RIOT_SSID = rotated_ssid
+            print("🔄 [OK] 已收到 Riot 輪換的新 ssid，記憶體內自動續命成功！", flush=True)
 
         # 2. 取得目前遊戲版本號
         async with session.get("https://valorant-api.com/v1/version") as resp:
