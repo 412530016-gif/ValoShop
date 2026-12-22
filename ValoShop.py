@@ -61,11 +61,10 @@ async with session.post(auth_url, json=payload, headers=headers, cookies=cookies
         uri = data["response"]["parameters"]["uri"]
 
     # 從回傳網址中擷取 access_token
-    match = re.search(r"access_token=([^&]+)", uri)
+match = re.search(r"access_token=([^&]+)", uri)
     if not match:
         raise ValueError("無法解析 access_token")
     access_token = match.group(1)
-
     auth_headers = {"Authorization": f"Bearer {access_token}"}
 
     # 取得 Entitlements Token
