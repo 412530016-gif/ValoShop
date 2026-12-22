@@ -29,8 +29,10 @@ intents = discord.Intents.default()
 intents.message_content = True
 bot = commands.Bot(command_prefix="!", intents=intents)
 
+from curl_cffi import requests as cffi_requests
+
 async def get_riot_auth(session: aiohttp.ClientSession, ssid: str):
-    """透過 ssid Cookie 換取 Access Token、Entitlements Token 與 PUUID（使用 GET authorize）"""
+    """透過 curl_cffi 模擬 Chrome + ssid Cookie 換取 Access Token、Entitlements Token 與 PUUID"""
     auth_url = (
         "https://auth.riotgames.com/authorize"
         "?redirect_uri=https%3A%2F%2Fplayvalorant.com%2Fopt_in"
@@ -39,35 +41,42 @@ async def get_riot_auth(session: aiohttp.ClientSession, ssid: str):
         "&nonce=1"
         "&scope=account%20openid"
     )
-    headers = {
-        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
-    }
-    cookies = {"ssid": ssid.strip()}
+    clean_ssid = ssid.strip()
+    cffi_session = cffi_requests.Session(impersonate="chrome")
+    r = cffi_session.get(
+        auth_url,
+        cookies={"ssid": clean_ssid},
+        allow_redirects=False,
+        timeout=30,
+    )
+    location = r.headers.get("Location", "")
+    print(f"🔍 [DEBUG] Authorize Status: {r.status_code}, Location: {location[:150]}", flush=True)
 
-    async with session.get(auth_url, headers=headers, cookies=cookies, allow_redirects=False) as resp:
-        location = resp.headers.get("Location", "")
-        print(f"🔍 [DEBUG] Authorize Status: {resp.status}, Location: {location[:150]}", flush=True)
+    if "access_token=" not in location:
+        raise ValueError(f"ssid 驗證失敗（狀態碼 {r.status_code}，未取得 access_token）")
 
-        if "access_token=" not in location:
-            raise ValueError(f"ssid 驗證失敗（狀態碼 {resp.status}，未取得 access_token）")
-        uri = location
-
-    # 從回傳網址中擷取 access_token
-    match = re.search(r"access_token=([^&]+)", uri)
+    match = re.search(r"access_token=([^&]+)", location)
     if not match:
         raise ValueError("無法解析 access_token")
     access_token = match.group(1)
     auth_headers = {"Authorization": f"Bearer {access_token}"}
 
     # 取得 Entitlements Token
-    async with session.post("https://entitlements.auth.riotgames.com/api/token/v1", headers=auth_headers, json={}) as resp:
-        ent_data = await resp.json()
-        entitlements_token = ent_data["entitlements_token"]
+    ent_res = cffi_session.post(
+        "https://entitlements.auth.riotgames.com/api/token/v1",
+        headers=auth_headers,
+        json={},
+        timeout=30,
+    )
+    entitlements_token = ent_res.json()["entitlements_token"]
 
     # 取得玩家 PUUID
-    async with session.get("https://auth.riotgames.com/userinfo", headers=auth_headers) as resp:
-        user_data = await resp.json()
-        puuid = user_data["sub"]
+    user_res = cffi_session.get(
+        "https://auth.riotgames.com/userinfo",
+        headers=auth_headers,
+        timeout=30,
+    )
+    puuid = user_res.json()["sub"]
 
     return access_token, entitlements_token, puuid
 
