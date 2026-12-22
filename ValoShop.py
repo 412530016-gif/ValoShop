@@ -30,35 +30,27 @@ intents.message_content = True
 bot = commands.Bot(command_prefix="!", intents=intents)
 
 async def get_riot_auth(session: aiohttp.ClientSession, ssid: str):
-    """透過 ssid Cookie 換取 Access Token、Entitlements Token 與 PUUID"""
-    auth_url = "https://auth.riotgames.com/api/v1/authorization"
+    """透過 ssid Cookie 換取 Access Token、Entitlements Token 與 PUUID（使用 GET authorize）"""
+    auth_url = (
+        "https://auth.riotgames.com/authorize"
+        "?redirect_uri=https%3A%2F%2Fplayvalorant.com%2Fopt_in"
+        "&client_id=play-valorant-web-prod"
+        "&response_type=token%20id_token"
+        "&nonce=1"
+        "&scope=account%20openid"
+    )
     headers = {
-        "Content-Type": "application/json",
-        "User-Agent": "RiotClient/63.0.9.4909983.4789131 rso-auth (Windows;10;;Professional, x64)"
+        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
     }
-    payload = {
-        "client_id": "play-valorant-web-prod",
-        "nonce": "1",
-        "redirect_uri": "https://playvalorant.com/opt_in",
-        "response_type": "token id_token",
-        "scope": "account openid"
-    }
-    cookies = {"ssid": ssid}
+    cookies = {"ssid": ssid.strip()}
 
-    async with session.post(auth_url, json=payload, headers=headers, cookies=cookies) as resp:
-        text = await resp.text()
-        print(f"🔍 [DEBUG] Auth Status: {resp.status}")
-        print(f"🔍 [DEBUG] Auth Response: {text[:500]}")
+    async with session.get(auth_url, headers=headers, cookies=cookies, allow_redirects=False) as resp:
+        location = resp.headers.get("Location", "")
+        print(f"🔍 [DEBUG] Authorize Status: {resp.status}, Location: {location[:150]}", flush=True)
 
-        try:
-            data = await resp.json()
-        except Exception:
-            raise ValueError(f"Riot 回傳非 JSON（狀態碼 {resp.status}），可能是被 Cloudflare 或防火牆擋下！")
-
-        if "response" not in data or "parameters" not in data["response"]:
-            error_msg = data.get("error", data.get("type", "未知原因"))
-            raise ValueError(f"ssid 驗證失敗（狀態碼 {resp.status}，原因：{error_msg}）")
-        uri = data["response"]["parameters"]["uri"]
+        if "access_token=" not in location:
+            raise ValueError(f"ssid 驗證失敗（狀態碼 {resp.status}，未取得 access_token）")
+        uri = location
 
     # 從回傳網址中擷取 access_token
     match = re.search(r"access_token=([^&]+)", uri)
